@@ -5,7 +5,7 @@ import type {ViewState} from './share-state';
 import {BACKDROPS,type StudioSetup} from './lighting-preview';
 
 type Texture={p:Uint8ClampedArray;w:number;h:number};
-type Options={viewState?:MutableRefObject<ViewState|undefined>;initialView?:ViewState;studio:StudioSetup; background:string;image:string|null;auto:boolean;cameraMode:'orbit'|'pan';resetCamera:number;labelHeight:number;labelBottom:number;onReady:()=>void;still?:MutableRefObject<null|(()=>Promise<Blob>)>;capture?:MutableRefObject<null|((duration:number,quality:string)=>Promise<Blob>)>};
+type Options={viewState?:MutableRefObject<ViewState|undefined>;initialView?:ViewState;studio:StudioSetup; background:string;image:string|null;auto:boolean;cameraMode:'orbit'|'pan';resetCamera:number;labelHeight:number;labelBottom:number;onReady:()=>void;still?:MutableRefObject<null|(()=>Promise<Blob>)>};
 const clamp=(x:number,lo=0,hi=1)=>Math.min(hi,Math.max(lo,x));
 const R=.26,H=1.34, TAU=Math.PI*2;
 
@@ -89,7 +89,7 @@ function render(canvas:HTMLCanvasElement,o:Options,t:Texture|null,a:number,e:num
 export default function SoftwareScene(o:Options){
  const canvas=useRef<HTMLCanvasElement>(null),tex=useRef<Texture|null>(null),opts=useRef(o);
  const angle=useRef(.18),pitch=useRef(.24),zoom=useRef(1),pan=useRef([0,0]),dirty=useRef(true);
- const drag=useRef<{x:number;y:number;pan:boolean}|null>(null),record=useRef<{start:number;duration:number}|null>(null);
+ const drag=useRef<{x:number;y:number;pan:boolean}|null>(null);
  useEffect(()=>{opts.current=o;dirty.current=true;});
  useEffect(()=>{
   const v=o.initialView;
@@ -123,26 +123,12 @@ export default function SoftwareScene(o:Options){
     const output=document.createElement('canvas');output.width=Math.max(980,el.width);output.height=Math.round(output.width*el.height/el.width);
     refresh(output,true);output.toBlob(b=>b?resolve(b):reject(new Error('Could not save PNG.')),'image/png');
   });
-  if(o.capture)o.capture.current=(seconds,quality)=>new Promise((resolve,reject)=>{
-    try{
-     const output=document.createElement('canvas');output.width=Math.min(+quality,720);output.height=output.width;
-     const mimeType=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>typeof MediaRecorder!=='undefined'&&MediaRecorder.isTypeSupported(t));
-     if(!mimeType)throw new Error('Your browser does not support WebM recording.');
-     const stream=output.captureStream(20),rec=new MediaRecorder(stream,{mimeType}),chunks:Blob[]=[];
-     const start=performance.now();let id=0;record.current={start,duration:seconds};
-     rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
-     rec.onerror=()=>{clearInterval(id);stream.getTracks().forEach(t=>t.stop());record.current=null;reject(new Error('Could not record this preview.'));};
-     rec.onstop=()=>{clearInterval(id);stream.getTracks().forEach(t=>t.stop());record.current=null;resolve(new Blob(chunks,{type:rec.mimeType}));};
-     refresh(output,true);rec.start();
-     id=window.setInterval(()=>{const elapsed=(performance.now()-start)/1000;if(elapsed>=seconds)rec.stop();else refresh(output,true,angle.current+TAU*elapsed/seconds);},50);
-    }catch(error){reject(error);}
-  });
   const wheel=(e:WheelEvent)=>{e.preventDefault();zoom.current=clamp(zoom.current*Math.exp(-e.deltaY*.0015),.45,2.6);dirty.current=true;};
   el.addEventListener('wheel',wheel,{passive:false});o.onReady();
-  return()=>{el.removeEventListener('wheel',wheel);ro.disconnect();cancelAnimationFrame(raf);if(o.still)o.still.current=null;if(o.capture)o.capture.current=null;};
- },[o.onReady,o.still,o.capture]);
+  return()=>{el.removeEventListener('wheel',wheel);ro.disconnect();cancelAnimationFrame(raf);if(o.still)o.still.current=null;};
+ },[o.onReady,o.still]);
  const move=(e:PointerEvent<HTMLCanvasElement>)=>{
-  const d=drag.current;if(!d||record.current)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;d.x=e.clientX;d.y=e.clientY;
+  const d=drag.current;if(!d)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;d.x=e.clientX;d.y=e.clientY;
   if(d.pan){pan.current[0]+=dx/e.currentTarget.clientWidth;pan.current[1]+=dy/e.currentTarget.clientHeight;}
   else{angle.current-=dx*.011;pitch.current=clamp(pitch.current+dy*.007,.075,1.48);}
   dirty.current=true;
