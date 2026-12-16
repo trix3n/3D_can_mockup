@@ -11,7 +11,7 @@ test('Share includes three distinct labels and exposes usable read-only Viewer c
   await context.route('**/api/review',async route=>{
    if(route.request().method()==='POST')return route.fulfill({json:{id,ticket:'test-ticket'}});
    expect(route.request().method()).toBe('PUT');expect(uploaded).toBeDefined();
-   const snapshot=JSON.parse(uploaded!.toString());expect(snapshot.version).toBe(2);expect(snapshot.variants.map(v=>v.id)).toEqual(['A','B','C']);
+   const snapshot=JSON.parse(uploaded!.toString());expect(snapshot.version).toBe(3);expect(snapshot.variants.map(v=>v.id)).toEqual(['A','B','C']);
    finalized=true;return route.fulfill({json:{id}});
   });
   await context.route('**/api/share/upload',route=>route.fulfill({json:{type:'blob.generate-client-token',clientToken:'vercel_blob_rw_test_fixture'}}));
@@ -43,10 +43,13 @@ test('Share includes three distinct labels and exposes usable read-only Viewer c
   await page.locator('input[type=file]').setInputFiles({name:`${id}.png`,mimeType:'image/png',buffer:Buffer.from(artworks[n].split(',')[1],'base64')});
   await page.getByRole('button',{name:'Apply to 3D mockup'}).click();await expect(page.getByRole('dialog',{name:'Arrange your label'})).toHaveCount(0);
  }
+ await page.getByRole('button',{name:'Dramatic Rim',exact:true}).click();
+ await page.getByRole('button',{name:'Rear left',exact:true}).click();
  await page.getByRole('button',{name:'Share preview',exact:true}).click();
  const link=page.getByRole('textbox',{name:'Public preview link'});await expect(link).toBeVisible({timeout:30000});
  expect(finalized).toBe(true);expect(legacyWrites).toBe(0);
- const snapshot=JSON.parse(uploaded!.toString());expect(snapshot.version).toBe(2);expect(snapshot.activeVariant).toBe('C');expect(new Set(snapshot.variants.map(v=>v.image)).size).toBe(3);
+ const snapshot=JSON.parse(uploaded!.toString());expect(snapshot.version).toBe(3);expect(snapshot.activeVariant).toBe('C');expect(new Set(snapshot.variants.map(v=>v.image)).size).toBe(3);
+ expect(snapshot.studio).toMatchObject({rim:110,side:'left',softness:42,background:'night'});
  expect(snapshot.image).toBeNull();expect(snapshot).not.toHaveProperty('source');
  const viewerContext=await browser.newContext({viewport:{width:1000,height:700}});await mockStorage(viewerContext);const viewer=await viewerContext.newPage();
  await viewer.goto(await link.inputValue());const tabs=viewer.getByRole('group',{name:'Label variants'});
@@ -58,7 +61,7 @@ test('Share includes three distinct labels and exposes usable read-only Viewer c
  for(const id of ['A','B','C']){await tabs.getByRole('button',{name:`Variant ${id}`}).click();await expect(tabs.getByRole('button',{name:`Variant ${id}`})).toHaveAttribute('aria-pressed','true');expect(await viewer.locator('canvas').getAttribute('data-test-identity')).toBe('original');expect(await viewer.locator('.shared-preview').getAttribute('style')).toBe(background);}
  await viewer.setViewportSize({width:390,height:844});const mobile=await tabs.boundingBox();expect(mobile!.x).toBeGreaterThanOrEqual(0);expect(mobile!.x+mobile!.width).toBeLessThanOrEqual(390);expect(mobile!.height).toBeLessThan(100);await tabs.getByRole('button',{name:'Variant A'}).click();
  // Legacy v1 uses its single image and has no variant selector.
- await viewerContext.route('**/api/share/legacy',route=>route.fulfill({json:{...snapshot,version:1,image:snapshot.variants[0].image,variants:undefined,activeVariant:undefined}}));
+ await viewerContext.route('**/api/share/legacy',route=>route.fulfill({json:{...snapshot,version:1,background:'#ffffff',studio:undefined,image:snapshot.variants[0].image,variants:undefined,activeVariant:undefined}}));
  await viewer.goto(new URL('/share?id=legacy',await link.inputValue()).href);await expect(viewer.getByRole('button',{name:'Orbit',exact:true})).toBeVisible();await expect(viewer.getByRole('group',{name:'Label variants'})).toHaveCount(0);
  await viewerContext.close();
 });
