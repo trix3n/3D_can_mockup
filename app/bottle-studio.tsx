@@ -8,6 +8,7 @@ import {BottleCanvas,type BottleRenderProps} from './bottle-canvas';
 import {SCREW_COLORS,FOIL_COLORS} from './bottle-closures';
 import {GLASS,type Glass,type Wine as WineFill} from './bottle-materials';
 import {DEFAULT_NECK,type NeckLabel} from './bottle-neck-label';
+import {shareArtwork,uploadBottleSnapshot} from './bottle-share-client';
 const winePresets={red:{name:'Red',glass:'dark',color:'#682d3a'},white:{name:'White',glass:'olive',color:'#e1cc85'},rose:{name:'Rosé',glass:'clear',color:'#d58592'}} as const;
 const BottleWebGL=dynamic(()=>import('./bottle-webgl'),{ssr:false});
 const baseLooks:Record<string,{glass:Glass;wine:WineFill;closure:string}>={
@@ -20,6 +21,7 @@ import {STANDARD_LABEL,standardLabel,type BottleLabel as Design} from './bottle-
 const first=(b:Bottle):Design=>({url:'',name:'',aspect:80/110,turn:0,...standardLabel(b)});
 export default function BottleStudio({active}:{active:boolean}){
  const [id,setId]=useState(BOTTLES[0].id),[designs,setDesigns]=useState<Record<string,Design>>({}),[studio,setStudio]=useState<StudioSetup>(PRESETS.catalog),[preset,setPreset]=useState('catalog'),[bg,setBg]=useState(PRESETS.catalog.background),[looks,setLooks]=useState<Record<string,{glass:Glass;wine:WineFill;closure:string}>>({}),[auto,setAuto]=useState(false),[reset,setReset]=useState(0),[status,setStatus]=useState(''),[renderer,setRenderer]=useState(''),[busy,setBusy]=useState(false);
+ const [shareOpen,setShareOpen]=useState(false),[sharing,setSharing]=useState(false),[shareLink,setShareLink]=useState(''),[shareStatus,setShareStatus]=useState('');
  const [neck,setNeck]=useState<NeckLabel>(DEFAULT_NECK);
  const patchNeck=(v:Partial<NeckLabel>)=>setNeck(n=>({...n,...v}));
  const [webgl,setWebgl]=useState<boolean|null>(null),[mode,setMode]=useState<'orbit'|'pan'>('orbit');
@@ -42,8 +44,24 @@ export default function BottleStudio({active}:{active:boolean}){
  async function save(){if(!still.current)return;setBusy(true);setStatus('');try{const blob=await still.current();const url=URL.createObjectURL(blob);Object.assign(document.createElement('a'),{download:b.id+'-studio.png',href:url}).click();setTimeout(()=>URL.revokeObjectURL(url),2000);}catch{setStatus('Could not save the frame. Try again.');}finally{setBusy(false);}}
  const appearance=looks[id]??baseLooks[id],{glass,wine,closure}=appearance;
  function setLook(p:Partial<typeof appearance>){setLooks(all=>({...all,[id]:{...(all[id]??baseLooks[id]),...p}}));}
+ async function createShare(){
+  if(sharing||wine==='empty')return;
+  setSharing(true);setShareStatus('Preparing artwork…');
+  try{
+   const showNeck=b.finish==='sparkling'&&neck.visible;
+   const [bodyUrl,neckUrl]=await Promise.all([shareArtwork(d.url),shareArtwork(showNeck?neck.url:'')]);
+   const scene={version:4,kind:'bottle',model:id,wine,closure,background:bg,studio:{...studio,background:bg},auto,
+    design:{url:bodyUrl,aspect:d.aspect,width:d.width,height:d.height,bottom:d.bottom,turn:d.turn},
+    neck:{url:neckUrl,visible:showNeck,height:neck.height,offset:neck.offset,turn:neck.turn}} as const;
+   setShareLink(await uploadBottleSnapshot(scene,n=>setShareStatus('Uploading preview · '+n+'%')));setShareStatus('');
+  }catch(e){setShareStatus(e instanceof Error?e.message:'Could not create a link. Try again.');}
+  finally{setSharing(false);}
+ }
+ const openShare=()=>{setShareLink('');setShareStatus('');setShareOpen(true);};
+ const closeShare=()=>{if(!sharing)setShareOpen(false);};
+ async function copyLink(){try{await navigator.clipboard.writeText(shareLink);setShareStatus('Link copied.');}catch{setShareStatus('Select and copy the link below.');}}
  const scene:BottleRenderProps={active,bottle:b,studio,background:bg,tint:GLASS[glass].color,glass,wine,closure,design:d,neck,auto,reset,mode,still,onRenderer:setRenderer};
- return <div className="app bottle-app"><header><span className="brand"><span className="brand-icon"><Wine size={20}/></span>slim<span className="brand-light">studio</span><span className="beta">BOTTLE LAB</span></span><div className="header-right"><span className="saved"><i/> Artwork stays in your browser</span></div></header>
+ return <div className="app bottle-app"><header><span className="brand"><span className="brand-icon"><Wine size={20}/></span>slim<span className="brand-light">studio</span><span className="beta">BOTTLE LAB</span></span><div className="header-right"><button type="button" className="share-button" disabled={!renderer||sharing} onClick={openShare}>Share preview</button><span className="saved"><i/> Artwork uploads only when you share</span></div></header>
  <main>
  <div className="intro bottle-intro"><div><div className="eyebrow">DRAWING TO MOCKUP</div><h1>Wine Bottle Studio<span>.</span></h1><p>Choose a bottle, fit your label and style the light.</p></div><div className="spec-tag"><Wine size={27}/><div><strong>{b.name}</strong><span>{b.volume} ml · Ø{b.diameter} × {b.height} mm</span></div></div></div>
  <div className="workspace bottle-workspace">
@@ -84,5 +102,13 @@ export default function BottleStudio({active}:{active:boolean}){
  <label className="field-label">Backdrop</label><div className="light-presets" role="group" aria-label="Backdrop">{[['gradient','Sage'],['night','Midnight'],['sand','Warm paper'],['#ffffff','White']].map(([v,l])=><button key={v} aria-pressed={bg===v} onClick={()=>{setPreset('');setBg(v);}}>{l}</button>)}</div>
 </section>
  <section className="control-section export-section"><button className="preview-still" disabled={busy||!renderer} onClick={save}><Download size={16}/> {busy?'Saving…':'Download current frame · PNG'}</button>{status&&<p role="status" className="hint">{status}</p>}</section>
- </aside></div><footer><span><Box size={14}/> WINE BOTTLE STUDIO</span><span>Drawing-based proportions · not a manufacturing model</span></footer></main></div>
+ </aside></div><footer><span><Box size={14}/> WINE BOTTLE STUDIO</span><span>Drawing-based proportions · not a manufacturing model</span></footer></main>
+ {shareOpen&&<div className="editor-overlay bottle-share-overlay" role="dialog" aria-modal="true" aria-labelledby="bottle-share-title" onKeyDown={e=>{if(e.key==='Escape')closeShare();}}>
+  <div className="share-dialog"><h2 id="bottle-share-title">Share interactive bottle preview</h2>
+   <p>Anyone with the link can turn and zoom the bottle, but can’t edit it. The uploaded artwork is included. The link expires after 5 days.</p>
+   {shareLink?<><label>Public preview link<textarea readOnly value={shareLink} aria-label="Public preview link" onFocus={e=>e.currentTarget.select()}/></label><div className="share-actions"><button type="button" onClick={copyLink}>Copy link</button><a href={shareLink} target="_blank" rel="noreferrer">Open preview</a></div></>:<button type="button" autoFocus disabled={sharing} onClick={createShare}>{sharing?'Creating link…':'Create link'}</button>}
+   {shareStatus&&<p role="status">{shareStatus}</p>} <button type="button" disabled={sharing} onClick={closeShare}>Close</button>
+  </div>
+ </div>}
+ </div>
 }

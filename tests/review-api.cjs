@@ -22,3 +22,25 @@ for(const version of [2,3])test(`three distinct v${version} labels and their lig
 test('legacy v1 writer cannot silently strip variants from a v2 snapshot',async()=>{const oldToken=process.env.BLOB_READ_WRITE_TOKEN;process.env.BLOB_READ_WRITE_TOKEN='test-only';let writes=0;try{const {POST}=loader({'@vercel/blob':{put:async()=>{writes++;}}})('app/api/share/route.ts');const scene={version:2,image:null,variants:['A','B','C'].map(id=>({id,image:'data:image/png;base64,QQ=='})),activeVariant:'B',background:'#ffffff',lightIntensity:100,lightHardness:55,labelHeight:120,labelBottom:4,auto:false};const response=await POST(new Request('https://studio.example/api/share',{method:'POST',headers:{origin:'https://studio.example'},body:JSON.stringify(scene)}));assert.equal(response.status,400);assert.equal(writes,0);
  const legacy=await POST(new Request('https://studio.example/api/share',{method:'POST',headers:{origin:'https://studio.example'},body:JSON.stringify({...scene,version:1,image:scene.variants[0].image,variants:undefined,activeVariant:undefined})}));assert.equal(legacy.status,201);assert.equal(writes,1);
  }finally{if(oldToken===undefined)delete process.env.BLOB_READ_WRITE_TOKEN;else process.env.BLOB_READ_WRITE_TOKEN=oldToken;}});
+
+test('a bottle preview accepts two PNGs through the existing signed review flow',async()=>{
+ const prev=process.env.BLOB_READ_WRITE_TOKEN,oldFetch=global.fetch;process.env.BLOB_READ_WRITE_TOKEN='test-only';
+ const {validateBottleShare,validateReview}=loader()('app/bottle-share.ts');
+ const ink='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRFAAAAAASUVORK5CYII=';
+ const snapshot={version:4,kind:'bottle',model:'sparkling-collio',wine:'white',closure:'#af8c51',background:'gradient',studio:{key:100,width:80,fill:55,rim:45,side:'right',softness:80,density:35,background:'gradient'}, auto:false,
+ design:{url:ink,aspect:1,width:80,height:70,bottom:15,turn:0},
+ neck:{url:ink,visible:true,height:26,offset:-1,turn:17}};
+ assert.equal(validateReview(snapshot),snapshot);
+ assert.throws(()=>validateBottleShare({...snapshot,neck:{...snapshot.neck,url:'https://example.com/label.png'}}));
+ assert.throws(()=>validateBottleShare({...snapshot,model:'unknown'}));
+ assert.throws(()=>validateBottleShare({...snapshot,neck:{...snapshot.neck,height:500}}));
+ assert.throws(()=>validateBottleShare({...snapshot,model:'bordeaux-europa',design:{...snapshot.design,bottom:35,height:110}}));
+ let saved=null,prod=snapshot;
+ global.fetch=async()=>Response.json(prod);
+ try{
+  const {PUT}=loader({'../../review-storage':{readTicket:()=>id,readManifest:async()=>null,noStore:{'Cache-Control':'no-store'}},'@vercel/blob':{head:async()=>({size:1024,url:'https://fixture.example/bottle'}),put:async(_key,body)=>{saved=JSON.parse(body);}}})('app/api/review/route.ts');
+  const req=()=>new Request('https://studio.example/api/review',{method:'PUT',headers:{origin:'https://studio.example'},body:JSON.stringify({ticket:'test'})});
+  assert.equal((await PUT(req())).status,200);assert.equal(saved.id,id);assert.equal(saved.expiresAt-saved.createdAt,120*3600000);
+  prod={...snapshot,design:{...snapshot.design,url:'blob:local'}};assert.equal((await PUT(req())).status,400);
+ }finally{global.fetch=oldFetch;if(prev===undefined)delete process.env.BLOB_READ_WRITE_TOKEN;else process.env.BLOB_READ_WRITE_TOKEN=prev;}
+});

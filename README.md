@@ -1,6 +1,6 @@
 # Slim Studio
 
-Next.js + React Three Fiber / Drei mockup studio for a 250 ml slim aluminium can.
+Next.js + React Three Fiber / Drei mockup studio for slim aluminium cans and wine bottles.
 
 ## Develop
 
@@ -15,41 +15,43 @@ The available cylindrical label zone is 4–124 mm from the bottom (120 mm maxim
 
 PNG upload opens a 2D editor. Its full-body unfolding is 163.36 × 134 mm; the two 2 mm edge strips form one 4 mm seam. Adjust label height and distance from the bottom, artwork width/height, and X/Y placement in millimetres, or drag the artwork. Drag any corner handle to resize it proportionally while keeping the opposite corner fixed. Aspect ratio is locked by default; fit, explicit stretch and centering are available. Artwork outside the label rectangle is clipped. Apply commits the same composition to the 3D mesh; cancel preserves the previous composition. Transparent PNG pixels expose aluminium. Uploads are held in browser memory only.
 
-## Video
+## PNG and bottle previews
 
-MediaRecorder records one 360° turn as square WebM at 720p or 1080p, for 4/6/8 seconds. Current camera and scene background are preserved. A playable preview and Save video as button appear after recording. Chrome/Edge open the native file picker for folder and filename selection; browsers without File System Access use standard downloads. A separate WebM download link remains available. Cancelling the picker retains the recording. Requires WebGL and a browser supporting canvas.captureStream and WebM MediaRecorder (Chrome/Firefox recommended). Actual frame rate depends on device performance; keep the tab visible while recording. MP4 is not produced.
+Both editors export a still PNG. The can keeps its label variants, camera, lighting and Share controls. Recording and WebM export have been removed.
+
+The bottle editor shares a view-only v4 snapshot with the model, wine, closure, lighting, body artwork and an independent sparkling neck band. A recipient opens the same /share URL and can orbit, pan, zoom and reset the view without editing the snapshot. Bottle artwork is embedded as prepared PNG data; uploads happen only once Create link is pressed.
 
 ## Checks
 
-`npm test` checks dimensions, seam width, placement limits, aspect ratios and texture coordinates. `npm run build` validates TypeScript and produces the production bundle. Browser smoke checks should cover PNG upload, background switching, orbit controls and a completed WebM download.
+`npm test` checks dimensions, seam width, placement limits, aspect ratios and texture coordinates. `npm run build` validates TypeScript and produces the production bundle. Browser smoke checks should cover PNG upload, background switching, orbit controls a PNG download and public viewer navigation.
 
 ## Camera and lid rendering
 
-Left drag orbits; right drag and Shift + left drag pan parallel to the screen without changing the viewing angle. The Pan toolbar mode also maps left drag (one finger on touchscreens) to pan. Two fingers combine zoom and pan. Camera reset restores the initial position and target and clears damping motion. Camera composition is retained in video export.
+Left drag orbits; right drag and Shift + left drag pan parallel to the screen without changing the viewing angle. The Pan toolbar mode also maps left drag (one finger on touchscreens) to pan. Two fingers combine zoom and pan. Camera reset restores the initial position and target and clears damping motion. Camera composition is retained in still PNG export.
 
 The end deck, scored opening, strengthening panel, countersink and rolled seam are a single connected indexed surface. The pull tab and rivet are separate physical parts with bevelled edges. Neutral studio reflection cards and a shadow-casting key light reveal the pressed relief. Geometry connectivity, boundary integrity and surface relief are covered by tests. The procedural shape remains a visual reference rather than manufacturing CAD.
 
 ## Interface and product lighting
 
-The interface, label editor, validation messages and video export are in English, with English number formatting. The product scene uses a bright front-left key light and tall left reflection card, weaker right fill, and a satin clearcoat on non-metallic printed artwork. The resulting left-to-right falloff keeps the illuminated label bright while preserving depth on the right. The same lights and materials are used in the exported video.
+The interface, label editor, validation messages and PNG export are in English, with English number formatting. The product scene uses a bright front-left key light and tall left reflection card, weaker right fill, and a satin clearcoat on non-metallic printed artwork. The resulting left-to-right falloff keeps the illuminated label bright while preserving depth on the right. The same lights and materials are used in the exported PNG.
 
 ## View-relative studio controls
 
-The key/fill rig and reflection environment follow the camera orientation every frame and stay outside the rotating can group. Orbiting the camera, panning and automatic can rotation therefore retain the key light on screen-left. Video uses the same live rig and settings.
+The key/fill rig and reflection environment follow the camera orientation every frame and stay outside the rotating can group. Orbiting the camera, panning and automatic can rotation therefore retain the key light on screen-left. PNG export uses the same live rig and settings.
 
-Light intensity scales the direct sources and environment together (25–200%). Light hardness controls the sampled softbox spread, reflection-card width and PCF shadow radius (0% broad/soft, 100% small/focused). The reflection map is regenerated once the hardness slider settles; intensity does not rebuild it. Both controls are locked during recording.
+Light intensity scales the direct sources and environment together (25–200%). Light hardness controls the sampled softbox spread, reflection-card width and PCF shadow radius (0% broad/soft, 100% small/focused). The reflection map is regenerated once the hardness slider settles; intensity does not rebuild it.
 
 ## Multi-Label Studio and Share
 
-The existing studio supports Variant A / B / C, with up to three PNG artworks. Upload, replace, arrange, cancel and remove operate on the selected variant. Label height and distance from the bottom are common; artwork size and placement are individual. Changing the common height repaints other variants from their local sources. Switching variants preserves the single Canvas, camera, can rotation, lights and background. Video records the selected variant; switching is locked during recording. PNG input remains limited to 25 MiB, with an additional 32-megapixel / 16384-pixel-per-side safety limit checked before decoding.
+The existing studio supports Variant A / B / C, with up to three PNG artworks. Upload, replace, arrange, cancel and remove operate on the selected variant. Label height and distance from the bottom are common; artwork size and placement are individual. Changing the common height repaints other variants from their local sources. Switching variants preserves the single Canvas, camera, can rotation, lights and background. PNG input remains limited to 25 MiB, with an additional 32-megapixel / 16384-pixel-per-side safety limit checked before decoding.
 
-New shares are immutable v2 JSON snapshots in the existing **public** Vercel Blob store. Prepared artwork is embedded as PNG Base64; original source files and filenames are not shared. The **whole JSON** must fit in 22,000,000 bytes. The browser still uploads directly (multipart) through `/api/share/upload`; the large payload does not pass through a Vercel Function request or response.
+New shares are immutable JSON snapshots (v3 for cans, v4 for bottles) in the existing **public** Vercel Blob store. Prepared artwork is embedded as PNG Base64; original source files and filenames are not shared. The **whole JSON** must fit in 22,000,000 bytes. The browser still uploads directly (multipart) through `/api/share/upload`; the large payload does not pass through a Vercel Function request or response.
 
 Creation uses three steps:
 
 1. `POST /api/review` issues a random ID and a ten-minute HMAC ticket, signed using the server-only Blob credential. The existing per-instance best-effort rate limit is retained.
 2. Direct client upload writes only `review-v2/payloads/<id>.json`. The upload route validates the ticket, path, content type and size, disallows overwrites, and sets a 60-second public cache lifetime. Client upload cannot write manifests.
-3. `PUT /api/review` verifies the ticket, uploaded size and v2 scene schema, then creates the small immutable server manifest at `review-v2/manifests/<id>.json`. Server creation time starts the fixed **120-hour** lifetime. The manifest contains ID, version, creation/expiration times and exact payload paths. Retries do not extend expiration. The returned viewer URL uses `/share?review=<id>`.
+3. `PUT /api/review` verifies the ticket, uploaded size and scene schema (v2, v3 or v4), then creates the small immutable server manifest at `review-v2/manifests/<id>.json`. Server creation time starts the fixed **120-hour** lifetime. The manifest contains ID, version, creation/expiration times and exact payload paths. Retries do not extend expiration. The returned viewer URL uses `/share?review=<id>`.
 
 `GET /api/review/<id>` returns an uncached status and public payload URL while active, HTTP 410 after expiration, and HTTP 404 when the manifest is absent. Viewer displays **This share link has expired** or **Share project not found** respectively. An open viewer has an expiration timer and rechecks status when the tab becomes visible. Server time determines the initial timer interval.
 

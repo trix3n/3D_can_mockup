@@ -54,3 +54,7 @@
 .bottle-size-row{margin-top:12px;display:flex;gap:8px;align-items:center;justify-content:space-between}.bottle-size-row strong{font-size:16px;font-variant-numeric:tabular-nums}.bottle-size-row button{border:1px solid #77827066;border-radius:8px;padding:7px 9px;background:#eef1e5;color:#28352a;font:inherit;font-size:12px;cursor:pointer}.bottle-size-row button:hover{background:#e5edc6}
 .closure-controls{margin-top:12px}.closure-controls .bottle-colors{grid-template-columns:1fr}.closure-controls .bottle-colors input{margin-left:6px}.closure-controls .light-presets{margin-bottom:5px}
 .studio-mode-loading{max-width:1280px;margin:40px auto;padding-inline:20px}.studio-model-nav button:disabled{opacity:.5;cursor:not-allowed}
+
+.shared-bottle .bottle-stage{inset:0;z-index:0}
+.shared-bottle .share-headline{max-width:min(580px,75vw);font-size:clamp(24px,4vw,56px)}
+.bottle-share-overlay .share-dialog{max-width:min(460px,90vw)}
